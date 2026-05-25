@@ -1,19 +1,50 @@
-name: Github Generate Token
-description: Github Generate Token
+name: Generate GitHub App Token
+description: Generate a GitHub App installation token and expose it as an action output.
+
+inputs:
+  app-id:
+    description: 'GitHub App id (pass from secrets or workflow input)'
+    required: true
+  private-key:
+    description: 'GitHub App private key (PEM, pass from secrets)'
+    required: true
+  owner:
+    description: 'Repository owner (org or user). Optional.'
+    required: false
+  skip-token-revoke:
+    description: 'Pass through to create-github-app-token; set to true to skip revoke.'
+    required: false
+    default: 'false'
+  mask-token:
+    description: 'If true, the generated token will be masked in logs by calling add-mask (recommended).'
+    required: false
+    default: 'false'
+
+outputs:
+  token:
+    description: 'Generated installation token'
 
 runs:
-  using: "composite"
-  steps:  
-  - name: Generate GH Token
-    uses: actions/create-github-app-token@v3
-    id: gh-app-token
-    with:
-      app-id: ${{ env.GH_APP_ID }}
-      private-key: ${{ env.GH_APP_PRIVATE_KEY }}
-      owner: ${{ env.OWNER_NAME }}
-      skip-token-revoke: true
-  
-  - name: Set Env Var
-    uses: actions/github-script@v7
-    with:
-      script: core.exportVariable("GITHUB_TOKEN", "${{ steps.gh-app-token.outputs.token }}")
+  using: 'composite'
+  steps:
+    - name: Generate GH token
+      id: gh-app-token
+      uses: actions/create-github-app-token@v3
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ inputs.owner }}
+        skip-token-revoke: ${{ inputs.skip-token-revoke }}
+
+    - name: Set action output
+      shell: bash
+      run: |
+        # Write the token to the action output. Do NOT echo the token to logs.
+        echo "token=${{ steps.gh-app-token.outputs.token }}" >> "$GITHUB_OUTPUT"
+
+    - name: Mask token (optional)
+      if: ${{ inputs.mask-token == 'true' }}
+      shell: bash
+      run: |
+        # Mask the token in workflow logs to reduce accidental exposure.
+        echo "::add-mask::${{ steps.gh-app-token.outputs.token }}"
